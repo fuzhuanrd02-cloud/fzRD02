@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>富專鋼鐵｜工單 OEE 計算器</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Microsoft JhengHei','Noto Sans TC',Arial,sans-serif;background:#f5f5f3;color:#1a1a18;min-height:100vh;padding:1.5rem 1rem}
+.container{max-width:780px;margin:0 auto}
+h1{font-size:22px;font-weight:600;color:#1a1a18;margin-bottom:4px}
+.sub{font-size:13px;color:#888780;margin-bottom:1.5rem}
+.tabs{display:flex;gap:4px;margin-bottom:1rem;border-bottom:1px solid #d3d1c7;padding-bottom:0}
+.tab{padding:9px 16px;font-size:13px;font-weight:500;border:none;background:transparent;color:#888780;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:color .15s}
+.tab.active{color:#1a1a18;border-bottom:2px solid #1a1a18}
+.tab:hover{color:#1a1a18}
+.panel{display:none}.panel.active{display:block}
+.card{background:#fff;border:1px solid #d3d1c7;border-radius:12px;padding:1.25rem;margin-bottom:1rem}
+.card-title{font-size:11px;font-weight:600;color:#888780;text-transform:uppercase;letter-spacing:.07em;margin-bottom:1rem}
+label{font-size:13px;color:#5f5e5a;display:block;margin-bottom:5px}
+input,select{width:100%;padding:8px 11px;font-size:14px;border:1px solid #d3d1c7;border-radius:8px;background:#f5f5f3;color:#1a1a18;font-family:inherit;transition:border-color .15s}
+input:focus,select:focus{outline:none;border-color:#888780;background:#fff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:560px){.grid2,.grid3{grid-template-columns:1fr}}
+.btn{padding:10px 20px;font-size:14px;font-weight:500;border:1px solid #d3d1c7;border-radius:8px;background:transparent;color:#1a1a18;cursor:pointer;font-family:inherit;transition:background .15s}
+.btn:hover{background:#f5f5f3}
+.btn:active{transform:scale(.98)}
+.btn-full{width:100%;margin-top:2px}
+.btn-export{padding:8px 16px;font-size:13px;font-weight:500;border:1px solid #d3d1c7;border-radius:8px;background:transparent;color:#1a1a18;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px}
+.btn-export:hover{background:#f5f5f3}
+.metric-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:1rem}
+@media(max-width:480px){.metric-row{grid-template-columns:repeat(2,1fr)}}
+.metric{background:#f5f5f3;border-radius:8px;padding:.875rem;text-align:center}
+.metric-label{font-size:11px;color:#888780;margin-bottom:4px}
+.metric-val{font-size:22px;font-weight:600;color:#1a1a18}
+.badge{display:inline-block;padding:4px 12px;border-radius:8px;font-size:12px;font-weight:600}
+.b-great{background:#EAF3DE;color:#27500A}
+.b-ok{background:#E6F1FB;color:#0C447C}
+.b-warn{background:#FAEEDA;color:#633806}
+.b-danger{background:#FCEBEB;color:#791F1F}
+.weak-box{font-size:13px;color:#5f5e5a;padding:10px 13px;background:#f5f5f3;border-radius:8px;border-left:3px solid #b4b2a9;margin-top:10px;line-height:1.6}
+.warn-box{font-size:12px;color:#854F0B;background:#FAEEDA;padding:9px 13px;border-radius:8px;margin-top:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:8px 10px;font-weight:600;font-size:11px;color:#888780;border-bottom:1px solid #d3d1c7;white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid #f1efe8;color:#1a1a18;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafaf8}
+.del-btn{font-size:12px;padding:4px 8px;border:1px solid #d3d1c7;border-radius:6px;background:transparent;color:#888780;cursor:pointer}
+.del-btn:hover{background:#FCEBEB;color:#791F1F;border-color:#f09595}
+.empty{text-align:center;color:#888780;font-size:13px;padding:2.5rem 0}
+.err{font-size:13px;color:#a32d2d;margin-top:8px;display:none;padding:8px 12px;background:#FCEBEB;border-radius:8px}
+.target-grid{display:grid;grid-template-columns:1fr 1fr;gap:0}
+@media(max-width:480px){.target-grid{grid-template-columns:1fr}}
+.target-item{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid #f1efe8}
+.target-item:nth-last-child(-n+2){border-bottom:none}
+@media(max-width:480px){.target-item:last-child{border-bottom:none}}
+.target-name{font-size:13px;color:#1a1a18;flex:1}
+.target-item input{width:90px;flex-shrink:0}
+.result-card{display:none}
+.proc-tag{font-size:12px;padding:2px 9px;background:#f5f5f3;border-radius:6px;color:#5f5e5a;white-space:nowrap}
+.toolbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:1rem;flex-wrap:wrap;gap:8px}
+.rec-count{font-size:13px;color:#888780;font-weight:400;margin-left:6px}
+.result-header{font-size:12px;font-weight:600;color:#888780;text-transform:uppercase;letter-spacing:.07em;margin-bottom:1rem;display:flex;align-items:center;gap:8px}
+.result-proc{font-weight:500;color:#1a1a18;font-size:13px;text-transform:none;letter-spacing:0}
+.hint-note{font-size:12px;color:#888780;margin-top:1rem;padding-top:1rem;border-top:1px solid #f1efe8;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>富專鋼鐵｜工單 OEE 計算器</h1>
+  <p class="sub">依製程 × 每日輸入，自動算出可用率 A、性能 P、品質 Q、OEE，並標示最弱因子</p>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('input',this)">輸入記錄</button>
+    <button class="tab" onclick="switchTab('targets',this)">目標設定</button>
+    <button class="tab" onclick="switchTab('history',this)">歷史記錄</button>
+  </div>
+
+  <!-- 輸入頁 -->
+  <div id="tab-input" class="panel active">
+    <div class="card">
+      <div class="card-title">新增每日記錄</div>
+      <div class="grid2">
+        <div><label>日期</label><input type="date" id="i-date"></div>
+        <div><label>製程</label>
+          <select id="i-proc">
+            <option value="">請選擇製程</option>
+            <option>繪圖</option><option>排版</option><option>雷射</option>
+            <option>研磨</option><option>折床</option><option>焊接</option>
+            <option>品管</option><option>烤漆</option><option>清洗</option>
+            <option>組裝</option><option>包裝出貨</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid3">
+        <div><label>應出勤工時（時）</label><input type="number" id="i-plan" min="0" step="0.5" placeholder="8"></div>
+        <div><label>實際出勤工時（時）</label><input type="number" id="i-actual" min="0" step="0.5" placeholder="7.5"></div>
+        <div><label>目標完成工單數（張）</label><input type="number" id="i-target" min="1" placeholder="自動帶入"></div>
+      </div>
+      <div class="grid3">
+        <div><label>當日完成工單數（張）</label><input type="number" id="i-done" min="0" placeholder="8"></div>
+        <div><label>逾期工單數（超出貨日）</label><input type="number" id="i-late" min="0" placeholder="1"></div>
+        <div style="display:flex;align-items:flex-end"><button class="btn btn-full" onclick="addRecord()">計算並新增 ↵</button></div>
+      </div>
+      <div id="i-err" class="err"></div>
+    </div>
+
+    <div id="result-card" class="card result-card">
+      <div class="result-header">
+        最新結果
+        <span class="result-proc" id="r-proc-date"></span>
+      </div>
+      <div class="metric-row">
+        <div class="metric"><div class="metric-label">可用率 A</div><div class="metric-val" id="r-a">—</div></div>
+        <div class="metric"><div class="metric-label">性能 P</div><div class="metric-val" id="r-p">—</div></div>
+        <div class="metric"><div class="metric-label">品質 Q</div><div class="metric-val" id="r-q">—</div></div>
+        <div class="metric"><div class="metric-label">OEE</div><div class="metric-val" id="r-oee">—</div></div>
+      </div>
+      <div id="r-status"></div>
+      <div id="r-weak" class="weak-box"></div>
+      <div id="r-pwarn"></div>
+    </div>
+
+    <div class="card" style="background:#f5f5f3;border-color:#e8e6df">
+      <div class="hint-note" style="border-top:none;margin-top:0;padding-top:0">
+        <strong>公式說明</strong><br>
+        可用率 A ＝ 實際出勤工時 ÷ 應出勤工時（上限 100%）<br>
+        性能 P ＝ 當日完成工單數 ÷ 目標工單數（超過 100% 代表目標偏低）<br>
+        品質 Q ＝（完成工單數 － 逾期工單數）÷ 完成工單數<br>
+        OEE ＝ A × P × Q
+      </div>
+    </div>
+  </div>
+
+  <!-- 目標設定頁 -->
+  <div id="tab-targets" class="panel">
+    <div class="card">
+      <div class="card-title">各製程目標工單數（近兩週平均）</div>
+      <p style="font-size:13px;color:#888780;margin-bottom:1rem;line-height:1.6">填入各製程近兩週每日平均完成工單數。輸入記錄時會自動帶入，不需每次手動填寫。</p>
+      <div class="target-grid" id="target-inputs"></div>
+      <button class="btn" style="margin-top:1rem" onclick="saveTargets()">儲存目標設定</button>
+      <div id="t-msg" style="font-size:13px;color:#3B6D11;margin-top:8px;display:none">✓ 已儲存</div>
+    </div>
+  </div>
+
+  <!-- 歷史記錄頁 -->
+  <div id="tab-history" class="panel">
+    <div class="card">
+      <div class="toolbar">
+        <div style="font-size:12px;font-weight:600;color:#888780;text-transform:uppercase;letter-spacing:.07em">
+          所有記錄<span id="rec-count" class="rec-count"></span>
+        </div>
+        <button class="btn-export" onclick="exportExcel()">
+          ↓ 匯出 Excel
+        </button>
+      </div>
+      <div id="history-wrap"><div class="empty">尚無記錄，請先在「輸入記錄」頁新增資料</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PROCS=['繪圖','排版','雷射','研磨','折床','焊接','品管','烤漆','清洗','組裝','包裝出貨'];
+let records=[];
+let targets={};
+
+function switchTab(t,el){
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-'+t).classList.add('active');
+  if(t==='history')renderHistory();
+}
+
+function initTargets(){
+  let wrap=document.getElementById('target-inputs');
+  wrap.innerHTML=PROCS.map(p=>`
+    <div class="target-item">
+      <span class="target-name">${p}</span>
+      <input type="number" min="1" id="tgt-${p}" placeholder="張/天" value="${targets[p]||''}" style="width:90px">
+    </div>`).join('');
+}
+
+function saveTargets(){
+  PROCS.forEach(p=>{
+    let v=parseFloat(document.getElementById('tgt-'+p).value);
+    if(!isNaN(v)&&v>0)targets[p]=v;
+  });
+  let msg=document.getElementById('t-msg');
+  msg.style.display='block';
+  setTimeout(()=>msg.style.display='none',2000);
+}
+
+function fmt(n){return(n*100).toFixed(1)+'%'}
+function fmtPct(n){return parseFloat((n*100).toFixed(1))}
+
+function statusInfo(o){
+  if(o>=0.85)return{label:'優',cls:'b-great'};
+  if(o>=0.65)return{label:'達標',cls:'b-ok'};
+  if(o>=0.50)return{label:'待改善',cls:'b-warn'};
+  return{label:'危險',cls:'b-danger'};
+}
+
+function weakFactor(a,p,q){
+  let min=Math.min(a,p,q);
+  if(min===a)return{name:'可用率 A',hint:'出勤時數不足，建議檢視請假、遲到早退狀況。'};
+  if(min===p)return{name:'性能 P',hint:'工單完成數低於目標，建議確認排程是否過重或有非生產性等待。'};
+  return{name:'品質 Q',hint:'逾期工單比例偏高，建議追查瓶頸製程，優先解決延誤根因。'};
+}
+
+function addRecord(){
+  let err=document.getElementById('i-err');
+  let date=document.getElementById('i-date').value;
+  let proc=document.getElementById('i-proc').value;
+  let plan=parseFloat(document.getElementById('i-plan').value);
+  let actual=parseFloat(document.getElementById('i-actual').value);
+  let targetVal=parseFloat(document.getElementById('i-target').value)||(targets[proc]||NaN);
+  let done=parseFloat(document.getElementById('i-done').value);
+  let late=parseFloat(document.getElementById('i-late').value)||0;
+
+  if(!date||!proc||isNaN(plan)||isNaN(actual)||isNaN(done)){
+    err.style.display='block';err.textContent='請填寫所有必填欄位（逾期工單數可填 0）';return;
+  }
+  if(isNaN(targetVal)||targetVal<=0){
+    err.style.display='block';err.textContent='請先在「目標設定」頁填入此製程的目標工單數，或在目標欄手動輸入';return;
+  }
+  if(plan<=0){err.style.display='block';err.textContent='應出勤工時須大於 0';return;}
+  if(late>done){err.style.display='block';err.textContent='逾期工單數不能超過完成工單數';return;}
+  err.style.display='none';
+
+  let A=Math.min(actual/plan,1);
+  let P=done/targetVal;
+  let Q=done>0?(done-late)/done:0;
+  let OEE=A*P*Q;
+  let si=statusInfo(OEE);
+  let wk=weakFactor(A,P,Q);
+  let rec={id:Date.now(),date,proc,plan,actual,target:targetVal,done,late,A,P,Q,OEE,status:si.label,weakName:wk.name};
+  records.unshift(rec);
+  showResult(rec,wk);
+
+  document.getElementById('i-proc').value='';
+  ['i-plan','i-actual','i-target','i-done','i-late'].forEach(id=>document.getElementById(id).value='');
+}
+
+function showResult(rec,wk){
+  if(!wk)wk=weakFactor(rec.A,rec.P,rec.Q);
+  document.getElementById('result-card').style.display='block';
+  document.getElementById('r-proc-date').textContent=rec.proc+' · '+rec.date;
+  document.getElementById('r-a').textContent=fmt(rec.A);
+  document.getElementById('r-p').textContent=fmt(rec.P);
+  document.getElementById('r-q').textContent=fmt(rec.Q);
+  document.getElementById('r-oee').textContent=fmt(rec.OEE);
+  let si=statusInfo(rec.OEE);
+  document.getElementById('r-status').innerHTML=`<span class="badge ${si.cls}">OEE 狀態：${si.label}</span>`;
+  document.getElementById('r-weak').innerHTML=`⚠ 最弱因子：<strong>${wk.name}</strong>（${fmt(Math.min(rec.A,rec.P,rec.Q))}）<br>${wk.hint}`;
+  document.getElementById('r-pwarn').innerHTML=rec.P>1?`<div class="warn-box">ℹ 性能 P 超過 100%，目標工單數可能設定偏低，建議重新確認近兩週基準。</div>`:'';
+}
+
+function renderHistory(){
+  let wrap=document.getElementById('history-wrap');
+  let cnt=document.getElementById('rec-count');
+  if(!records.length){wrap.innerHTML='<div class="empty">尚無記錄，請先在「輸入記錄」頁新增資料</div>';cnt.textContent='';return;}
+  cnt.textContent='（共 '+records.length+' 筆）';
+  let rows=records.map(r=>{
+    let si=statusInfo(r.OEE);
+    return`<tr>
+      <td>${r.date}</td>
+      <td><span class="proc-tag">${r.proc}</span></td>
+      <td style="text-align:center">${fmt(r.A)}</td>
+      <td style="text-align:center">${fmt(r.P)}</td>
+      <td style="text-align:center">${fmt(r.Q)}</td>
+      <td style="text-align:center;font-weight:600">${fmt(r.OEE)}</td>
+      <td style="text-align:center"><span class="badge ${si.cls}" style="padding:2px 9px;font-size:11px">${si.label}</span></td>
+      <td style="font-size:12px;color:#888780">${r.weakName}</td>
+      <td><button class="del-btn" onclick="delRecord(${r.id})">刪除</button></td>
+    </tr>`;
+  }).join('');
+  wrap.innerHTML=`<div style="overflow-x:auto"><table>
+    <thead><tr>
+      <th>日期</th><th>製程</th><th>可用率 A</th><th>性能 P</th><th>品質 Q</th><th>OEE</th><th>狀態</th><th>最弱因子</th><th></th>
+    </tr></thead>
+    <tbody>${rows}</tbody>
+  </table></div>`;
+}
+
+function delRecord(id){
+  records=records.filter(r=>r.id!==id);
+  renderHistory();
+}
+
+function exportExcel(){
+  if(!records.length){alert('目前沒有記錄可以匯出');return;}
+  const wb=XLSX.utils.book_new();
+
+  // 工作表一：明細記錄
+  const detail=[['日期','製程','應出勤工時(時)','實際出勤工時(時)','目標工單數','完成工單數','逾期工單數','可用率 A (%)','性能 P (%)','品質 Q (%)','OEE (%)','狀態','最弱因子']];
+  [...records].reverse().forEach(r=>{
+    detail.push([r.date,r.proc,r.plan,r.actual,r.target,r.done,r.late,fmtPct(r.A),fmtPct(r.P),fmtPct(r.Q),fmtPct(r.OEE),r.status,r.weakName]);
+  });
+  const ws1=XLSX.utils.aoa_to_sheet(detail);
+  ws1['!cols']=[{wch:12},{wch:10},{wch:14},{wch:14},{wch:12},{wch:12},{wch:12},{wch:14},{wch:12},{wch:12},{wch:10},{wch:8},{wch:10}];
+  XLSX.utils.book_append_sheet(wb,ws1,'OEE明細記錄');
+
+  // 工作表二：各製程彙總
+  const procMap={};
+  records.forEach(r=>{
+    if(!procMap[r.proc])procMap[r.proc]={cnt:0,sumA:0,sumP:0,sumQ:0,sumOEE:0,great:0,ok:0,warn:0,danger:0};
+    let m=procMap[r.proc];
+    m.cnt++;m.sumA+=r.A;m.sumP+=r.P;m.sumQ+=r.Q;m.sumOEE+=r.OEE;
+    if(r.OEE>=0.85)m.great++;else if(r.OEE>=0.65)m.ok++;else if(r.OEE>=0.5)m.warn++;else m.danger++;
+  });
+  const summary=[['製程','記錄天數','平均可用率 A (%)','平均性能 P (%)','平均品質 Q (%)','平均 OEE (%)','優','達標','待改善','危險']];
+  PROCS.forEach(p=>{
+    if(procMap[p]){
+      let m=procMap[p];
+      summary.push([p,m.cnt,fmtPct(m.sumA/m.cnt),fmtPct(m.sumP/m.cnt),fmtPct(m.sumQ/m.cnt),fmtPct(m.sumOEE/m.cnt),m.great,m.ok,m.warn,m.danger]);
+    }
+  });
+  const ws2=XLSX.utils.aoa_to_sheet(summary);
+  ws2['!cols']=[{wch:10},{wch:10},{wch:16},{wch:16},{wch:16},{wch:14},{wch:6},{wch:6},{wch:8},{wch:6}];
+  XLSX.utils.book_append_sheet(wb,ws2,'各製程彙總');
+
+  // 工作表三：公式說明
+  const formula=[
+    ['富專鋼鐵｜工單 OEE 計算器 — 公式說明'],[''],
+    ['指標','公式','資料來源','備註'],
+    ['可用率 A','實際出勤工時 ÷ 應出勤工時','出勤表','最大值限制為 100%'],
+    ['性能 P','當日完成工單數 ÷ 目標工單數','ERP 工單 + 目標設定','超過 100% 代表目標偏低，建議重新確認'],
+    ['品質 Q','(完成工單數 - 逾期工單數) ÷ 完成工單數','ERP 工單出貨完成日','以逾期替代不良品，待 ERP 加入返工欄位後可升級公式'],
+    ['OEE','A × P × Q','—','—'],[''],
+    ['OEE 狀態判讀','','',''],
+    ['85% 以上','優','',''],
+    ['65%–85%','達標','',''],
+    ['50%–65%','待改善','',''],
+    ['低於 50%','危險','',''],[''],
+    ['目標工單數基準','近兩週各製程每日平均完成工單數','',''],
+    ['匯出時間',new Date().toLocaleString('zh-TW'),'',''],
+  ];
+  const ws3=XLSX.utils.aoa_to_sheet(formula);
+  ws3['!cols']=[{wch:14},{wch:38},{wch:22},{wch:30}];
+  XLSX.utils.book_append_sheet(wb,ws3,'公式說明');
+
+  const today=new Date().toISOString().slice(0,10);
+  XLSX.writeFile(wb,`富專鋼鐵_OEE記錄_${today}.xlsx`);
+}
+
+document.getElementById('i-date').value=new Date().toISOString().slice(0,10);
+document.getElementById('i-proc').addEventListener('change',function(){
+  document.getElementById('i-target').value=targets[this.value]||'';
+});
+initTargets();
+</script>
+</body>
+</html>
